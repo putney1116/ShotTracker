@@ -66,9 +66,11 @@ When the active-round screen loads a round, the starting hole is:
   → 1; 10–18 and 1–3 scored → 4);
 - hole 1 when no hole has a score, or when every hole has one.
 
-"Has a score" means `HoleScore.score != null`. Known limit: the app saves as you
-go, so a hole counts as scored once it has a shot or putt; leaving mid-hole
-resumes on the following hole.
+A hole counts as finished ("has a score" above) once it has a score **and putts**.
+The score alone is not enough: the app saves as you go, so the score is set from
+the first shot tapped, and reopening mid-hole must stay on that hole. (Changed
+after review; the first version used `score != null` and resumed one hole ahead
+mid-hole. A hole holed out with no putts reopens on itself.)
 
 The rule applies when the screen is opened fresh (Resume from Home, or after the
 app was killed). Returning from the scorecard keeps the hole you were on.
@@ -104,7 +106,8 @@ the round-detail screen, and the index snapshotted when a round starts.
   switch, start month + day, end month + day).
 - History, round card: the differential line stays; a round that does not count
   gets an extra label, "Off-season" (excluded by date) or "Not counted" (excluded
-  by the switch). Nothing else on the card moves.
+  by the switch). The label is appended to the card's date line ("Jan 10, 2027 ·
+  Off-season") so nothing else on the card moves.
 - Round detail: a "Counts toward handicap" switch under the differential row, with
   a caption saying why when it is off by date ("Off-season: Nov 15 – Mar 31").
   Setting the switch back to what the dates would give clears the override.
