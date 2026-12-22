@@ -30,7 +30,7 @@ import com.example.shottracker.data.local.entity.TeeHoleInfoEntity
         HoleScoreEntity::class,
         ShotEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class ShotTrackerDatabase : RoomDatabase() {

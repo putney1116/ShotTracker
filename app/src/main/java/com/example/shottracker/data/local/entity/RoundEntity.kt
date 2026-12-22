@@ -31,7 +31,8 @@ data class RoundEntity(
     val totalPenalties: Int?,
     val pcc: Int?,
     val totalAdjustment: Int? = null,
-    val handicapIndex: Double? = null
+    val handicapIndex: Double? = null,
+    val countsForHandicap: Boolean? = null
 )
 
 enum class RoundStatus {

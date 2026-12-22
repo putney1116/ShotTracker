@@ -90,3 +90,14 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
         db.execSQL("ALTER TABLE rounds ADD COLUMN handicapIndex REAL")
     }
 }
+
+/**
+ * v7 -> v8: per-round handicap switch.
+ *   rounds.countsForHandicap (nullable INTEGER; null = follow the off-season setting,
+ *   1 = always counts, 0 = never counts)
+ */
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE rounds ADD COLUMN countsForHandicap INTEGER")
+    }
+}

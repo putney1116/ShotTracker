@@ -23,6 +23,7 @@ fun RoundEntity.toDomain(holeScores: List<HoleScore> = emptyList()): Round = Rou
     pcc = pcc,
     totalAdjustment = totalAdjustment,
     handicapIndex = handicapIndex,
+    countsForHandicap = countsForHandicap,
     holeScores = holeScores
 )
 
@@ -39,7 +40,8 @@ fun Round.toEntity(): RoundEntity = RoundEntity(
     totalPenalties = totalPenalties,
     pcc = pcc,
     totalAdjustment = totalAdjustment,
-    handicapIndex = handicapIndex
+    handicapIndex = handicapIndex,
+    countsForHandicap = countsForHandicap
 )
 
 fun HoleScoreEntity.toDomain(shots: List<Shot> = emptyList()): HoleScore = HoleScore(
