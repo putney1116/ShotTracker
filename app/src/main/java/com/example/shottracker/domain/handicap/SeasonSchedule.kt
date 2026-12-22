@@ -123,6 +123,8 @@ object SeasonSchedule {
         "SD" to "South Dakota", "TN" to "Tennessee", "TX" to "Texas", "UT" to "Utah",
         "VT" to "Vermont", "VA" to "Virginia", "WA" to "Washington", "WV" to "West Virginia",
         "WI" to "Wisconsin", "WY" to "Wyoming",
+        // Not a state, but a place in the United States that a lookup can answer with.
+        "DC" to "District of Columbia",
     )
 
     private val CODES_BY_UPPERCASE_NAME: Map<String, String> =

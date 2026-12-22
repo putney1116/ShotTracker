@@ -30,8 +30,8 @@ Massachusetts does not. Rounds that do not count stay in the history.
   snapshotted at round start.
 - The History handicap card and round cards must not shift: removing the off-season
   line returns the card to how it looked before 2026-12-21.
-- A failed or slow state lookup must not block the History screen for long or make a
-  round stop counting.
+- A failed or slow state lookup must not hold up any screen or make a round stop
+  counting.
 
 ## The schedule
 
@@ -85,13 +85,20 @@ Split states:
 - **Filling in a missing state.** When a course has no state saved and at least one
   green with coordinates, the app looks the state up from the centre of its greens
   using the phone's built-in address lookup (the one ZIP search uses), and saves it on
-  the course. This happens the first time a handicap is computed that involves a round
-  at that course — in practice the next time History, a round's detail, or new-round
-  setup opens. A state typed in the create-course wizard is never overwritten.
-- **When the lookup fails** (no connection, no answer within 3 seconds, nothing at that
-  point): nothing is saved, the course has no off-season for now, and the app tries
-  again next time. After one failure the app stops trying the remaining courses for
-  that computation, so being offline costs at most one 3-second wait.
+  the course. History does this for every course with a round, and round detail for
+  its own course, **in the background after the screen is shown**: no screen waits on
+  a lookup. When a state is saved, History and round detail re-evaluate on their own.
+  A state typed in the create-course wizard is never overwritten.
+- **Which answers are saved.** A recognised US state (or District of Columbia, which
+  has no off-season), or a place outside the United States (saved as its province or
+  country, so it is not looked up again). A United States answer that is not a state,
+  or no answer for the point, is not saved and is tried again another time.
+- **When the lookup fails** (no connection, an error, no answer within 3 seconds):
+  nothing is saved, the course has no off-season for now, and the app tries again the
+  next time History or that round is opened. After one failure the app stops trying
+  the remaining courses for that pass.
+- **Until a state is saved**, rounds at that course count. All screens read only saved
+  states, so they always agree with each other.
 - **The rule.** A round does not count when its local start date falls inside the
   off-season of its course's state, unless the per-round switch says otherwise. Unknown
   state, no tee, or a year-round state: the round counts.
@@ -139,8 +146,12 @@ Eric approved approach 1 on 2026-12-22.
 - The 37.5°N line for Nevada and Utah.
 - Unlisted places, including District of Columbia, have no off-season.
 - A Nevada or Utah course with a typed state but no coordinates has no off-season.
-- The state is looked up lazily at the next handicap computation rather than at the
-  moment a course is imported or created; the outcome on screen is the same unless the
-  phone is offline at that moment.
+- The state is looked up in the background when History or a round's detail is opened,
+  rather than at the moment a course is imported or created. New-round setup does not
+  look anything up, so an index snapshotted at round start can include a round whose
+  course has not been resolved yet.
+- Lookups moved to the background, and only trusted answers are saved, after the
+  independent review (2026-12-22): the first version waited on lookups before showing
+  History and saved whatever the lookup returned.
 - The lookup asks for English names so the saved state reads the same whatever the
   phone's language.

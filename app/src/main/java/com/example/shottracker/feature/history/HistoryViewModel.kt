@@ -9,9 +9,11 @@ import com.example.shottracker.domain.model.Tee
 import com.example.shottracker.domain.repository.CourseRepository
 import com.example.shottracker.domain.repository.RoundRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
@@ -71,13 +73,32 @@ class HistoryViewModel @Inject constructor(
     /** Every round, most recent first, as last emitted by the repository. */
     private var allRounds: List<Round> = emptyList()
 
+    /** The background lookup of course states that are not saved yet, while one is running. */
+    private var stateLookup: Job? = null
+
+    /**
+     * Republishes whenever the rounds change, and also whenever a course changes: a
+     * course's state decides its rounds' off-season, and it may be saved after the rounds
+     * are first shown, by the lookup below or by another screen.
+     */
     private fun loadRounds() {
         viewModelScope.launch {
-            roundRepository.getAllRounds().collect { rounds ->
-                allRounds = rounds
-                publish()
-            }
+            combine(roundRepository.getAllRounds(), courseRepository.getAllCourses()) { rounds, _ -> rounds }
+                .collect { rounds ->
+                    allRounds = rounds
+                    publish()
+                    lookUpMissingStates(rounds)
+                }
         }
+    }
+
+    /**
+     * Fills in missing course states without holding up the list. Saving one changes the
+     * course, which brings [loadRounds] round again with the new off-season applied.
+     */
+    private fun lookUpMissingStates(rounds: List<Round>) {
+        if (stateLookup?.isActive == true) return
+        stateLookup = viewModelScope.launch { handicapEvaluator.fillMissingCourseStates(rounds) }
     }
 
     /** Recomputes the handicap from all rounds and the season of the course each was played at. */

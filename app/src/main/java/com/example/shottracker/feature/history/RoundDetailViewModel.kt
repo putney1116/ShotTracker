@@ -63,6 +63,18 @@ class RoundDetailViewModel @Inject constructor(
 
     init {
         loadRound()
+        lookUpMissingState()
+    }
+
+    /**
+     * If this round's course has no state saved yet, looks it up without holding up the
+     * screen, and reloads when one is saved so the switch and caption reflect it.
+     */
+    private fun lookUpMissingState() {
+        viewModelScope.launch {
+            val round = roundRepository.getRoundById(roundId) ?: return@launch
+            if (handicapEvaluator.fillMissingCourseStates(listOf(round))) loadRound()
+        }
     }
 
     private fun loadRound() {

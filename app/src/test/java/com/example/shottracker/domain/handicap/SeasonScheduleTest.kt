@@ -72,6 +72,13 @@ class SeasonScheduleTest {
     }
 
     @Test
+    fun `District of Columbia is a known place with no off-season`() {
+        assertEquals("DC", SeasonSchedule.stateCode("District of Columbia"))
+        assertEquals("DC", SeasonSchedule.stateCode("dc"))
+        assertNull(SeasonSchedule.ruleFor("DC", 38.9))
+    }
+
+    @Test
     fun `northern Nevada is seasonal and southern Nevada is year-round`() {
         assertEquals(
             SeasonRule("northern Nevada", OffSeason(MonthDay.of(12, 1), MonthDay.of(3, 14))),
