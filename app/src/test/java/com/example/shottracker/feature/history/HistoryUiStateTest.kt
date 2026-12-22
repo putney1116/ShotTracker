@@ -1,6 +1,8 @@
 package com.example.shottracker.feature.history
 
 import com.example.shottracker.domain.handicap.NotCountedReason
+import com.example.shottracker.domain.handicap.OffSeason
+import com.example.shottracker.domain.handicap.SeasonRule
 import com.example.shottracker.domain.model.Round
 import com.example.shottracker.domain.model.RoundStatus
 import org.junit.Assert.assertEquals
@@ -8,6 +10,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
+import java.time.MonthDay
 
 class HistoryUiStateTest {
 
@@ -52,5 +55,19 @@ class HistoryUiStateTest {
     @Test
     fun `a round switched off is labelled on its date line`() {
         assertEquals("Jul 4, 2026 · Not counted", roundCardDateLine("Jul 4, 2026", NotCountedReason.MANUAL))
+    }
+
+    // --- round detail: where the off-season dates come from ---
+
+    @Test
+    fun `the caption names the state and its off-season`() {
+        val rule = SeasonRule("Massachusetts", OffSeason(MonthDay.of(11, 15), MonthDay.of(3, 31)))
+        assertEquals("Off-season in Massachusetts: Nov 15 – Mar 31", offSeasonCaption(rule))
+    }
+
+    @Test
+    fun `the caption for a season ending in February reads end of Feb`() {
+        val rule = SeasonRule("Kansas", OffSeason(MonthDay.of(1, 1), MonthDay.of(2, 29)))
+        assertEquals("Off-season in Kansas: Jan 1 – end of Feb", offSeasonCaption(rule))
     }
 }

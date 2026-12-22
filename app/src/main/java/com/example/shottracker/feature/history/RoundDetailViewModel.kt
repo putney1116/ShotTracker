@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.shottracker.domain.handicap.HandicapCalculator
 import com.example.shottracker.domain.handicap.HandicapEvaluator
 import com.example.shottracker.domain.handicap.NotCountedReason
+import com.example.shottracker.domain.handicap.SeasonRule
 import com.example.shottracker.domain.handicap.handicapOverrideFor
 import com.example.shottracker.domain.handicap.notCountedReason
 import com.example.shottracker.domain.model.HoleScore
@@ -43,6 +44,10 @@ data class RoundDetailUiState(
     val isLoading: Boolean = true
 )
 
+/** Says where a round's off-season dates come from, e.g. "Off-season in Massachusetts: Nov 15 – Mar 31". */
+fun offSeasonCaption(rule: SeasonRule): String =
+    "Off-season in ${rule.regionName}: ${rule.offSeason.label}"
+
 @HiltViewModel
 class RoundDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -78,8 +83,8 @@ class RoundDetailViewModel @Inject constructor(
             // current handicap index (matches the asterisk + primary color on HistoryScreen).
             val isCounted = computeIsCounted()
 
-            val offSeason = handicapEvaluator.offSeason
-            val notCountedReason = round?.notCountedReason(offSeason, ZoneId.systemDefault())
+            val seasonRule = round?.let { handicapEvaluator.seasonRuleFor(it) }
+            val notCountedReason = round?.notCountedReason(seasonRule?.offSeason, ZoneId.systemDefault())
 
             _uiState.value = _uiState.value.copy(
                 round = round,
@@ -89,9 +94,9 @@ class RoundDetailViewModel @Inject constructor(
                 holeHandicaps = handicaps,
                 isHandicapCounted = isCounted,
                 countsForHandicap = notCountedReason == null,
-                offSeasonCaption = offSeason?.label
+                offSeasonCaption = seasonRule
                     ?.takeIf { notCountedReason == NotCountedReason.OFF_SEASON }
-                    ?.let { "Off-season: $it" },
+                    ?.let { offSeasonCaption(it) },
                 isLoading = false
             )
         }
@@ -185,9 +190,8 @@ class RoundDetailViewModel @Inject constructor(
     fun setCountsForHandicap(counts: Boolean) {
         val round = _uiState.value.round ?: return
         viewModelScope.launch {
-            val override = round.handicapOverrideFor(
-                counts, handicapEvaluator.offSeason, ZoneId.systemDefault()
-            )
+            val offSeason = handicapEvaluator.seasonRuleFor(round)?.offSeason
+            val override = round.handicapOverrideFor(counts, offSeason, ZoneId.systemDefault())
             roundRepository.updateRound(round.copy(countsForHandicap = override))
             loadRound()
         }

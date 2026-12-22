@@ -28,7 +28,6 @@ data class OffSeason(val start: MonthDay, val end: MonthDay) {
         get() = "${start.labelText()} – ${end.labelText()}"
 
     companion object {
-        val DEFAULT = OffSeason(MonthDay.of(11, 15), MonthDay.of(3, 31))
         private val LABEL_FORMAT = DateTimeFormatter.ofPattern("MMM d", Locale.US)
         private val LEAP_DAY = MonthDay.of(2, 29)
 
@@ -65,7 +64,8 @@ enum class NotCountedReason {
  * The per-round switch ([Round.countsForHandicap]) wins when set; otherwise the round
  * counts unless its local start date falls inside [offSeason].
  *
- * @param offSeason the configured off-season, or null when the setting is off
+ * @param offSeason the off-season where the round was played, or null when that place
+ *   has none (or is unknown)
  */
 fun Round.notCountedReason(offSeason: OffSeason?, zone: ZoneId): NotCountedReason? {
     when (countsForHandicap) {
@@ -80,7 +80,7 @@ fun Round.notCountedReason(offSeason: OffSeason?, zone: ZoneId): NotCountedReaso
 /**
  * The value to store in [Round.countsForHandicap] when the player sets the per-round
  * switch to [counts]: null when that is what the off-season dates alone would give
- * (so the round goes back to following the setting), otherwise [counts] itself.
+ * (so the round goes back to following them), otherwise [counts] itself.
  */
 fun Round.handicapOverrideFor(counts: Boolean, offSeason: OffSeason?, zone: ZoneId): Boolean? {
     val countsByDatesAlone = copy(countsForHandicap = null).notCountedReason(offSeason, zone) == null

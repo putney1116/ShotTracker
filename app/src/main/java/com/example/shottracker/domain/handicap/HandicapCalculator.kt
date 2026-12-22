@@ -57,17 +57,20 @@ object HandicapCalculator {
      *
      * @param rounds All known rounds, most-recent-first.
      * @param teeRatings Rating and slope by tee id; tees missing either are absent.
-     * @param offSeason The off-season in force, or null when the setting is off.
+     * @param offSeasonByTeeId The off-season of the course each tee belongs to. Tees at
+     *   courses with no off-season (or in an unknown state) are absent, and so their
+     *   rounds count all year; so does a round with no tee.
      */
     fun evaluate(
         rounds: List<Round>,
         teeRatings: Map<Long, TeeRating>,
-        offSeason: OffSeason?,
+        offSeasonByTeeId: Map<Long, OffSeason>,
         zone: ZoneId,
     ): HandicapEvaluation {
         val differentials = LinkedHashMap<Long, Double>()
         val notCounted = LinkedHashMap<Long, NotCountedReason>()
         for (round in rounds) {
+            val offSeason = round.teeId?.let { offSeasonByTeeId[it] }
             round.notCountedReason(offSeason, zone)?.let { notCounted[round.id] = it }
             val score = round.totalScore ?: continue
             val tee = round.teeId?.let { teeRatings[it] } ?: continue

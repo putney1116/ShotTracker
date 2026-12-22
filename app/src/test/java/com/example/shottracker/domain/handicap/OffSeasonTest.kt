@@ -70,11 +70,6 @@ class OffSeasonTest {
         assertEquals("Nov 15 – Mar 31", winter.label)
     }
 
-    @Test
-    fun `default season is Nov 15 to Mar 31`() {
-        assertEquals(winter, OffSeason.DEFAULT)
-    }
-
     // --- outside: the off-season is whatever the active season leaves ---
 
     @Test

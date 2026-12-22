@@ -19,6 +19,9 @@ class HandicapEvaluationTest {
     /** Rating 72.0 / slope 113 makes a round's differential simply score − 72. */
     private val teeRatings = mapOf(1L to TeeRating(rating = 72.0, slope = 113))
 
+    /** Tee 1 is at a course with a winter off-season; any other tee is at a year-round course. */
+    private val winterAtTee1 = mapOf(1L to winter)
+
     private fun round(
         id: Long,
         date: LocalDate,
@@ -51,7 +54,7 @@ class HandicapEvaluationTest {
     fun `with the setting off the result matches the plain index calculation`() {
         // Most recent first, as the DAO returns them. Some of these are winter dates.
         val rounds = (1..20).map { i -> round(i.toLong(), january.minusDays(i * 10L), score = 80 + i) }
-        val evaluation = HandicapCalculator.evaluate(rounds, teeRatings, offSeason = null, zone = zone)
+        val evaluation = HandicapCalculator.evaluate(rounds, teeRatings, offSeasonByTeeId = emptyMap(), zone = zone)
 
         val expected = HandicapCalculator.computeIndex(rounds, rounds.associate { it.id to (it.totalScore!! - 72.0) })
         assertEquals(expected, evaluation.result)
@@ -63,7 +66,7 @@ class HandicapEvaluationTest {
     fun `off-season rounds do not use up slots in the 20 round window`() {
         val offSeasonRounds = (1..5).map { i -> round(i.toLong(), january.minusDays(i.toLong())) }
         val summerRounds = (6..25).map { i -> round(i.toLong(), july.minusDays(i.toLong())) }
-        val evaluation = HandicapCalculator.evaluate(offSeasonRounds + summerRounds, teeRatings, winter, zone)
+        val evaluation = HandicapCalculator.evaluate(offSeasonRounds + summerRounds, teeRatings, winterAtTee1, zone)
 
         assertEquals((1L..5L).associateWith { NotCountedReason.OFF_SEASON }, evaluation.notCounted)
         assertEquals((6L..25L).toSet(), evaluation.windowRoundIds)
@@ -80,7 +83,7 @@ class HandicapEvaluationTest {
             round(3, july.minusDays(1), score = 85),
             round(4, july.minusDays(2), score = 90),
         )
-        val evaluation = HandicapCalculator.evaluate(rounds, teeRatings, winter, zone)
+        val evaluation = HandicapCalculator.evaluate(rounds, teeRatings, winterAtTee1, zone)
         // Three counting rounds: lowest differential (8.0) minus 2.0.
         assertEquals(6.0, evaluation.result!!.index, 1e-9)
         assertFalse(1L in evaluation.result!!.countedRoundIds)
@@ -93,7 +96,7 @@ class HandicapEvaluationTest {
             round(2, july.minusDays(1), score = 85),
             round(3, july.minusDays(2), score = 90),
         )
-        val evaluation = HandicapCalculator.evaluate(rounds, teeRatings, winter, zone)
+        val evaluation = HandicapCalculator.evaluate(rounds, teeRatings, winterAtTee1, zone)
         assertNull(evaluation.result)
         assertEquals(2, evaluation.eligibleRoundCount)
         assertEquals(NotCountedReason.MANUAL, evaluation.notCounted[1L])
@@ -106,7 +109,7 @@ class HandicapEvaluationTest {
             round(2, july, score = 85),
             round(3, july.minusDays(1), score = 90),
         )
-        val evaluation = HandicapCalculator.evaluate(rounds, teeRatings, winter, zone)
+        val evaluation = HandicapCalculator.evaluate(rounds, teeRatings, winterAtTee1, zone)
         assertTrue(1L in evaluation.windowRoundIds)
         assertTrue(evaluation.notCounted.isEmpty())
         assertEquals(6.0, evaluation.result!!.index, 1e-9)
@@ -120,7 +123,7 @@ class HandicapEvaluationTest {
             round(3, july.minusDays(2), teeId = 99L), // tee with no rating
             round(4, july.minusDays(3)),
         )
-        val evaluation = HandicapCalculator.evaluate(rounds, teeRatings, winter, zone)
+        val evaluation = HandicapCalculator.evaluate(rounds, teeRatings, winterAtTee1, zone)
         assertEquals(setOf(4L), evaluation.differentialsById.keys)
         assertEquals(setOf(4L), evaluation.windowRoundIds)
         assertEquals(1, evaluation.eligibleRoundCount)
@@ -128,8 +131,43 @@ class HandicapEvaluationTest {
 
     @Test
     fun `an unrated off-season round is still reported as not counted`() {
-        val rounds = listOf(round(1, january, teeId = null))
-        val evaluation = HandicapCalculator.evaluate(rounds, teeRatings, winter, zone)
+        // Tee 5 has a season but no rating.
+        val rounds = listOf(round(1, january, teeId = 5L))
+        val evaluation = HandicapCalculator.evaluate(rounds, teeRatings, mapOf(5L to winter), zone)
         assertEquals(NotCountedReason.OFF_SEASON, evaluation.notCounted[1L])
+    }
+
+    // --- the off-season belongs to the course the round was played at ---
+
+    private val twoRatedTees = mapOf(
+        1L to TeeRating(rating = 72.0, slope = 113),
+        2L to TeeRating(rating = 72.0, slope = 113),
+    )
+
+    @Test
+    fun `the same winter day counts at a year-round course and not at a seasonal one`() {
+        val rounds = listOf(round(1, january, teeId = 1L), round(2, january, teeId = 2L))
+        val evaluation = HandicapCalculator.evaluate(rounds, twoRatedTees, winterAtTee1, zone)
+        assertEquals(mapOf(1L to NotCountedReason.OFF_SEASON), evaluation.notCounted)
+        assertEquals(setOf(2L), evaluation.windowRoundIds)
+    }
+
+    @Test
+    fun `each tee is judged by its own season`() {
+        val seasons = mapOf(
+            1L to OffSeason(MonthDay.of(11, 15), MonthDay.of(3, 31)),
+            2L to OffSeason(MonthDay.of(12, 1), MonthDay.of(3, 14)),
+        )
+        val lateNovember = LocalDate.of(2026, 11, 20)
+        val rounds = listOf(round(1, lateNovember, teeId = 1L), round(2, lateNovember, teeId = 2L))
+        val evaluation = HandicapCalculator.evaluate(rounds, twoRatedTees, seasons, zone)
+        assertEquals(setOf(1L), evaluation.notCounted.keys)
+    }
+
+    @Test
+    fun `a round with no tee counts`() {
+        val rounds = listOf(round(1, january, teeId = null))
+        val evaluation = HandicapCalculator.evaluate(rounds, teeRatings, winterAtTee1, zone)
+        assertTrue(evaluation.notCounted.isEmpty())
     }
 }
