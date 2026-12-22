@@ -1,6 +1,7 @@
 package com.example.shottracker.feature.history
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,16 +15,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,6 +39,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -48,8 +56,12 @@ import com.example.shottracker.domain.handicap.NotCountedReason
 import com.example.shottracker.domain.handicap.OffSeason
 import com.example.shottracker.domain.model.Round
 import com.example.shottracker.domain.model.RoundStatus
+import com.example.shottracker.domain.model.Tee
+import java.time.Instant
+import java.time.LocalDate
 import java.time.Month
 import java.time.MonthDay
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
@@ -114,15 +126,43 @@ fun HistoryScreen(
                     )
                 }
 
+                item {
+                    RoundFilterRow(
+                        filter = uiState.filter,
+                        courseOptions = uiState.courseOptions,
+                        teeOptions = uiState.teeOptions,
+                        onDateChange = viewModel::setDateFilter,
+                        onCourseChange = viewModel::setCourseFilter,
+                        onTeeChange = viewModel::setTeeFilter,
+                        onClear = viewModel::clearFilters
+                    )
+                }
+
                 // The handicap index is computed from the 20 most recent counting rounds.
                 // Once that window is full, a thin divider separates it from older rounds.
-                val rounds = uiState.rounds
+                // A filtered list has gaps, so the divider is only shown on the full list.
+                val rounds = uiState.visibleRounds
                 val lastWindowIndex = rounds.indexOfLast { it.id in uiState.handicapWindowRoundIds }
-                val showWindowDivider = uiState.handicapWindowRoundIds.size >= 20 &&
+                val showWindowDivider = !uiState.filter.isActive &&
+                    uiState.handicapWindowRoundIds.size >= 20 &&
                     lastWindowIndex < rounds.lastIndex
                 val splitAt = if (showWindowDivider) lastWindowIndex + 1 else rounds.size
 
-                items(rounds.take(splitAt)) { round ->
+                if (rounds.isEmpty()) {
+                    item {
+                        Text(
+                            text = "No rounds match these filters",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 32.dp),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+
+                items(rounds.take(splitAt), key = { it.id }) { round ->
                     RoundHistoryCard(
                         round = round,
                         differential = uiState.differentialsById[round.id],
@@ -139,11 +179,11 @@ fun HistoryScreen(
                             color = MaterialTheme.colorScheme.outline
                         )
                     }
-                    items(rounds.drop(splitAt)) { round ->
+                    items(rounds.drop(splitAt), key = { it.id }) { round ->
                         RoundHistoryCard(
                             round = round,
                             differential = uiState.differentialsById[round.id],
-                            isHandicapCounted = false,
+                            isHandicapCounted = round.id in uiState.handicapCountedRoundIds,
                             notCountedReason = uiState.notCounted[round.id],
                             onClick = { onRoundClick(round.id) },
                             onDelete = { roundToDelete = round }
@@ -499,3 +539,171 @@ private fun MonthDayRow(
         }
     }
 }
+
+private val FILTER_DATE_FORMAT = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
+
+/**
+ * Filter chips for the round list: date, course, tee, and Clear when any is set.
+ * Scrolls sideways so long course names never wrap or squeeze the other chips.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RoundFilterRow(
+    filter: RoundFilter,
+    courseOptions: List<String>,
+    teeOptions: List<Tee>,
+    onDateChange: (DateFilter) -> Unit,
+    onCourseChange: (String?) -> Unit,
+    onTeeChange: (Long?) -> Unit,
+    onClear: () -> Unit
+) {
+    var showDateRangePicker by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        FilterDropdownChip(
+            label = when (val date = filter.date) {
+                DateFilter.AllTime -> "All time"
+                DateFilter.ThisYear -> "This year"
+                DateFilter.Last12Months -> "Last 12 months"
+                is DateFilter.Custom ->
+                    "${date.start.format(FILTER_DATE_FORMAT)} – ${date.end.format(FILTER_DATE_FORMAT)}"
+            },
+            selected = filter.date != DateFilter.AllTime
+        ) { dismiss ->
+            DropdownMenuItem(
+                text = { Text("All time") },
+                onClick = { onDateChange(DateFilter.AllTime); dismiss() }
+            )
+            DropdownMenuItem(
+                text = { Text("This year") },
+                onClick = { onDateChange(DateFilter.ThisYear); dismiss() }
+            )
+            DropdownMenuItem(
+                text = { Text("Last 12 months") },
+                onClick = { onDateChange(DateFilter.Last12Months); dismiss() }
+            )
+            DropdownMenuItem(
+                text = { Text("Custom range") },
+                onClick = { showDateRangePicker = true; dismiss() }
+            )
+        }
+
+        FilterDropdownChip(
+            label = filter.courseName ?: "All courses",
+            selected = filter.courseName != null
+        ) { dismiss ->
+            DropdownMenuItem(
+                text = { Text("All courses") },
+                onClick = { onCourseChange(null); dismiss() }
+            )
+            courseOptions.forEach { courseName ->
+                DropdownMenuItem(
+                    text = { Text(courseName) },
+                    onClick = { onCourseChange(courseName); dismiss() }
+                )
+            }
+        }
+
+        FilterDropdownChip(
+            label = teeOptions.firstOrNull { it.id == filter.teeId }?.name ?: "All tees",
+            selected = filter.teeId != null,
+            // Tees belong to a course, so there is nothing to pick until one is chosen.
+            enabled = filter.courseName != null
+        ) { dismiss ->
+            DropdownMenuItem(
+                text = { Text("All tees") },
+                onClick = { onTeeChange(null); dismiss() }
+            )
+            teeOptions.forEach { tee ->
+                DropdownMenuItem(
+                    text = { Text(tee.name) },
+                    onClick = { onTeeChange(tee.id); dismiss() }
+                )
+            }
+        }
+
+        if (filter.isActive) {
+            TextButton(onClick = onClear) { Text("Clear") }
+        }
+    }
+
+    if (showDateRangePicker) {
+        val current = filter.date as? DateFilter.Custom
+        val pickerState = rememberDateRangePickerState(
+            initialSelectedStartDateMillis = current?.start?.toPickerMillis(),
+            initialSelectedEndDateMillis = current?.end?.toPickerMillis()
+        )
+        val start = pickerState.selectedStartDateMillis
+        // Picking only one day means a one-day range.
+        val end = pickerState.selectedEndDateMillis ?: start
+        DatePickerDialog(
+            onDismissRequest = { showDateRangePicker = false },
+            confirmButton = {
+                TextButton(
+                    enabled = start != null && end != null,
+                    onClick = {
+                        if (start != null && end != null) {
+                            onDateChange(DateFilter.Custom(start.toPickerDate(), end.toPickerDate()))
+                        }
+                        showDateRangePicker = false
+                    }
+                ) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDateRangePicker = false }) { Text("Cancel") }
+            }
+        ) {
+            // The range picker is a scrolling list and needs a bounded height inside a dialog.
+            DateRangePicker(
+                state = pickerState,
+                modifier = Modifier.height(480.dp),
+                title = {
+                    Text(
+                        text = "Custom range",
+                        modifier = Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)
+                    )
+                }
+            )
+        }
+    }
+}
+
+/** A chip that opens a dropdown menu. [menu] receives a function that closes the menu. */
+@Composable
+private fun FilterDropdownChip(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean = true,
+    menu: @Composable (dismiss: () -> Unit) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        FilterChip(
+            selected = selected,
+            enabled = enabled,
+            onClick = { expanded = true },
+            label = { Text(label, maxLines = 1) },
+            trailingIcon = {
+                Icon(
+                    imageVector = Icons.Default.ArrowDropDown,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            menu { expanded = false }
+        }
+    }
+}
+
+// The Material date pickers report a chosen day as UTC midnight of that day.
+private fun LocalDate.toPickerMillis(): Long = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+
+private fun Long.toPickerDate(): LocalDate = Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()
