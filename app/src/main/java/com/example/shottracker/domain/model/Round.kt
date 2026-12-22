@@ -18,6 +18,11 @@ data class Round(
     val pcc: Int? = null,
     val totalAdjustment: Int? = null,
     val handicapIndex: Double? = null,
+    /**
+     * Per-round handicap switch. null = follow the off-season setting; true = always
+     * counts; false = never counts.
+     */
+    val countsForHandicap: Boolean? = null,
     val holeScores: List<HoleScore> = emptyList()
 ) {
     val startDateTime: LocalDateTime
