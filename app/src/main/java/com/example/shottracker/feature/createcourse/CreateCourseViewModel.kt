@@ -2,6 +2,7 @@ package com.example.shottracker.feature.createcourse
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.shottracker.domain.handicap.CourseSeasonResolver
 import com.example.shottracker.domain.model.Course
 import com.example.shottracker.domain.model.HoleInfo
 import com.example.shottracker.domain.model.Tee
@@ -20,6 +21,7 @@ import javax.inject.Inject
 @HiltViewModel
 class CreateCourseViewModel @Inject constructor(
     private val repo: CourseRepository,
+    private val seasonResolver: CourseSeasonResolver,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(CreateCourseUiState())
@@ -267,7 +269,10 @@ class CreateCourseViewModel @Inject constructor(
                 )
             }
             runCatching { repo.createCourse(course, holes, tees) }
-                .onSuccess {
+                .onSuccess { courseId ->
+                    // No state typed: find it from the greens now, so the course has its
+                    // handicap season from the start. Waits a few seconds at most.
+                    seasonResolver.fillMissingState(courseId)
                     _events.send(CreateCourseEvent.Saved)
                     // Leave isSaving = true; the screen will navigate away
                 }

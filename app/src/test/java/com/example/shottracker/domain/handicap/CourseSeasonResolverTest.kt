@@ -82,6 +82,40 @@ class CourseSeasonResolverTest {
 
     // --- fillMissingStates: looks up and saves the states that are missing ---
 
+    // --- fillMissingState: one course, by id, for when a course has just been added ---
+
+    @Test
+    fun `a newly added course is filled in by id even before it has a tee`() = runTest {
+        val courses = InMemoryCourses().apply { add(1, null, boston, teeIds = emptyList()) }
+        val resolver = CourseSeasonResolver(courses, RecordingLookup(MASSACHUSETTS))
+
+        assertTrue(resolver.fillMissingState(1))
+
+        assertEquals(listOf("Massachusetts"), courses.updates.map { it.state })
+    }
+
+    @Test
+    fun `filling in one course leaves a saved state alone`() = runTest {
+        val courses = InMemoryCourses().apply { add(1, "NH", boston) }
+        val lookup = RecordingLookup(MASSACHUSETTS)
+
+        assertFalse(CourseSeasonResolver(courses, lookup).fillMissingState(1))
+
+        assertTrue(lookup.calls.isEmpty())
+        assertTrue(courses.updates.isEmpty())
+    }
+
+    @Test
+    fun `filling in a course that does not exist or whose lookup fails saves nothing`() = runTest {
+        val courses = InMemoryCourses().apply { add(1, null, boston) }
+        val resolver = CourseSeasonResolver(courses, RecordingLookup(null))
+
+        assertFalse(resolver.fillMissingState(99))
+        assertFalse(resolver.fillMissingState(1))
+
+        assertTrue(courses.updates.isEmpty())
+    }
+
     @Test
     fun `a missing state is looked up at the centre of the greens and saved`() = runTest {
         val courses = InMemoryCourses().apply { add(1, null, 42.0 to -71.0, 42.2 to -71.4) }

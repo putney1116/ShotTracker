@@ -17,15 +17,24 @@ class FakeCourseRepository : CourseRepository {
     // --- captures ---
     data class CreateCall(val course: Course, val holes: List<HoleInfo>, val tees: List<Tee>)
     val createCalls = mutableListOf<CreateCall>()
+    val updateCalls = mutableListOf<Course>()
+
+    /** The course and holes of the last successful [createCourse], as the database would return them. */
+    private var created: Course? = null
+    private var createdHoles: List<HoleInfo> = emptyList()
 
     override fun getAllCourses(): Flow<List<Course>> = flowOf(emptyList())
-    override suspend fun getCourseById(courseId: Long): Course? = null
+    override suspend fun getCourseById(courseId: Long): Course? = created?.takeIf { it.id == courseId }
     override suspend fun getCourseByName(name: String): Course? = courseByNameResult
     override suspend fun insertCourse(course: Course): Long = 0L
-    override suspend fun updateCourse(course: Course) {}
+    override suspend fun updateCourse(course: Course) {
+        updateCalls.add(course)
+        if (created?.id == course.id) created = course
+    }
     override suspend fun deleteCourse(courseId: Long) {}
 
-    override fun getHolesForCourse(courseId: Long): Flow<List<HoleInfo>> = flowOf(emptyList())
+    override fun getHolesForCourse(courseId: Long): Flow<List<HoleInfo>> =
+        flowOf(if (created?.id == courseId) createdHoles else emptyList())
     override suspend fun getHoleByNumber(courseId: Long, holeNumber: Int): HoleInfo? = null
     override suspend fun insertHoles(holes: List<HoleInfo>) {}
     override suspend fun updateHole(hole: HoleInfo) {}
@@ -50,6 +59,12 @@ class FakeCourseRepository : CourseRepository {
     ): Long {
         createCalls.add(CreateCall(course, holes, tees))
         if (createCourseFails) throw createCourseException
-        return 42L
+        created = course.copy(id = CREATED_ID)
+        createdHoles = holes.map { it.copy(courseId = CREATED_ID) }
+        return CREATED_ID
+    }
+
+    companion object {
+        const val CREATED_ID = 42L
     }
 }

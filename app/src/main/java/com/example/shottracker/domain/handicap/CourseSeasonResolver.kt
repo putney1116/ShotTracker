@@ -14,8 +14,9 @@ import javax.inject.Inject
  *
  * A course's state is the text saved on it. Reading the rules ([rulesByTee]) uses only
  * what is saved, so it is quick and every screen gets the same answer. Courses with no
- * state saved are filled in separately ([fillMissingStates]) by looking the state up
- * from the centre of the course's greens. A state that is already saved is never replaced.
+ * state saved are filled in separately — when a course is added ([fillMissingState]) and,
+ * as a safety net, when its rounds are shown ([fillMissingStates]) — by looking the state
+ * up from the centre of the course's greens. A state that is already saved is never replaced.
  */
 class CourseSeasonResolver @Inject constructor(
     private val courseRepository: CourseRepository,
@@ -56,15 +57,34 @@ class CourseSeasonResolver @Inject constructor(
         val courseIds = teeIds.distinct().mapNotNull { courseRepository.getTeeById(it)?.courseId }.distinct()
         var savedAny = false
         for (courseId in courseIds) {
-            val course = courseRepository.getCourseById(courseId) ?: continue
-            if (!course.state.isNullOrBlank()) continue
-            val centre = centreOfGreens(courseId) ?: continue
-            val place = lookUp(centre.first, centre.second) ?: break
-            val state = place.stateToSave() ?: continue
-            courseRepository.updateCourse(course.copy(state = state))
-            savedAny = true
+            when (fill(courseId)) {
+                Fill.SAVED -> savedAny = true
+                Fill.NOTHING_TO_SAVE -> Unit
+                Fill.LOOKUP_FAILED -> break
+            }
         }
         return savedAny
+    }
+
+    /**
+     * Looks up and saves the state of one course, by the same rules as [fillMissingStates].
+     * For a course that has just been added, which has no rounds yet to bring it to
+     * [fillMissingStates]' attention.
+     *
+     * @return true when a state was saved.
+     */
+    suspend fun fillMissingState(courseId: Long): Boolean = fill(courseId) == Fill.SAVED
+
+    private enum class Fill { SAVED, NOTHING_TO_SAVE, LOOKUP_FAILED }
+
+    private suspend fun fill(courseId: Long): Fill {
+        val course = courseRepository.getCourseById(courseId) ?: return Fill.NOTHING_TO_SAVE
+        if (!course.state.isNullOrBlank()) return Fill.NOTHING_TO_SAVE
+        val centre = centreOfGreens(courseId) ?: return Fill.NOTHING_TO_SAVE
+        val place = lookUp(centre.first, centre.second) ?: return Fill.LOOKUP_FAILED
+        val state = place.stateToSave() ?: return Fill.NOTHING_TO_SAVE
+        courseRepository.updateCourse(course.copy(state = state))
+        return Fill.SAVED
     }
 
     /** The text to save for this answer, or null when the answer is not good enough to keep. */

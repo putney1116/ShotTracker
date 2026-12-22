@@ -7,6 +7,7 @@ import com.example.shottracker.core.geo.GeocodingService
 import com.example.shottracker.core.location.LocationService
 import com.example.shottracker.data.remote.OsmCourseResult
 import com.example.shottracker.data.remote.OverpassRemoteDataSource
+import com.example.shottracker.domain.handicap.CourseSeasonResolver
 import com.example.shottracker.domain.repository.CourseRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,7 +47,8 @@ class CourseSearchViewModel @Inject constructor(
     private val courseRepository: CourseRepository,
     private val overpassDataSource: OverpassRemoteDataSource,
     private val locationService: LocationService,
-    private val geocodingService: GeocodingService
+    private val geocodingService: GeocodingService,
+    private val seasonResolver: CourseSeasonResolver
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(CourseSearchUiState())
@@ -129,6 +131,9 @@ class CourseSearchViewModel @Inject constructor(
 
             courseRepository.importCourseFromOsm(course.name, course.lat, course.lng)
                 .onSuccess { savedCourse ->
+                    // Find the course's state from its greens now, so it has its handicap
+                    // season from the start. Waits a few seconds at most.
+                    seasonResolver.fillMissingState(savedCourse.id)
                     _uiState.value = _uiState.value.copy(
                         importingCourseName = null,
                         importSuccess = "\"${savedCourse.name}\" imported with ${savedCourse.holes.size} holes!"

@@ -85,9 +85,12 @@ Split states:
 - **Filling in a missing state.** When a course has no state saved and at least one
   green with coordinates, the app looks the state up from the centre of its greens
   using the phone's built-in address lookup (the one ZIP search uses), and saves it on
-  the course. History does this for every course with a round, and round detail for
-  its own course, **in the background after the screen is shown**: no screen waits on
-  a lookup. When a state is saved, History and round detail re-evaluate on their own.
+  the course. This happens **when the course is added** (imported from search, or
+  created by hand with the state field left blank), as the last step of saving it; it
+  waits 3 seconds at most and the course is saved either way. As a safety net, History
+  also does it for every course with a round, and round detail for its own course,
+  **in the background after the screen is shown**: no screen that shows rounds waits
+  on a lookup. When a state is saved, History and round detail re-evaluate on their own.
   A state typed in the create-course wizard is never overwritten.
 - **Which answers are saved.** A recognised US state (or District of Columbia, which
   has no off-season), or a place outside the United States (saved as its province or
@@ -146,10 +149,11 @@ Eric approved approach 1 on 2026-12-22.
 - The 37.5°N line for Nevada and Utah.
 - Unlisted places, including District of Columbia, have no off-season.
 - A Nevada or Utah course with a typed state but no coordinates has no off-season.
-- The state is looked up in the background when History or a round's detail is opened,
-  rather than at the moment a course is imported or created. New-round setup does not
-  look anything up, so an index snapshotted at round start can include a round whose
-  course has not been resolved yet.
+- New-round setup does not look anything up, so an index snapshotted at round start
+  can include a round whose course has not been resolved yet (only possible when the
+  lookup failed at the time the course was added).
+- Looking the state up when a course is added was requested by Eric on 2026-12-22,
+  after the first version left it to the next time History opened.
 - Lookups moved to the background, and only trusted answers are saved, after the
   independent review (2026-12-22): the first version waited on lookups before showing
   History and saved whatever the lookup returned.

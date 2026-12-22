@@ -1,5 +1,8 @@
 package com.example.shottracker.feature.createcourse
 
+import com.example.shottracker.domain.geo.LookedUpPlace
+import com.example.shottracker.domain.geo.StateLookup
+import com.example.shottracker.domain.handicap.CourseSeasonResolver
 import com.example.shottracker.domain.model.Course
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -20,11 +23,19 @@ class CreateCourseViewModelTest {
     private lateinit var repo: FakeCourseRepository
     private lateinit var vm: CreateCourseViewModel
 
+    /** What the state lookup answers; null means the lookup fails. */
+    private var lookupAnswer: LookedUpPlace? = LookedUpPlace("Massachusetts", inUnitedStates = true)
+    private var lookupCalls = 0
+    private val lookup = StateLookup { _, _ ->
+        lookupCalls++
+        lookupAnswer
+    }
+
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         repo = FakeCourseRepository()
-        vm = CreateCourseViewModel(repo)
+        vm = CreateCourseViewModel(repo, CourseSeasonResolver(repo, lookup))
     }
 
     @After
@@ -385,6 +396,51 @@ class CreateCourseViewModelTest {
         assertEquals("disk full", vm.uiState.value.saveError)
         assertEquals(false, vm.uiState.value.isSaving)
         assertEquals(0, received.size)
+        job.cancel()
+    }
+
+    @Test
+    fun onSave_noStateTyped_looksUpTheStateAndSavesIt() = runTest(dispatcher) {
+        advanceToReview()
+        val received = mutableListOf<CreateCourseEvent>()
+        val job = launch { vm.events.collect { received.add(it) } }
+
+        vm.onSave()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertNull(repo.createCalls[0].course.state)
+        assertEquals(listOf("Massachusetts"), repo.updateCalls.map { it.state })
+        assertEquals(FakeCourseRepository.CREATED_ID, repo.updateCalls[0].id)
+        assertEquals(listOf<CreateCourseEvent>(CreateCourseEvent.Saved), received)
+        job.cancel()
+    }
+
+    @Test
+    fun onSave_stateTyped_keepsItAndLooksNothingUp() = runTest(dispatcher) {
+        vm.setState("NH")
+        advanceToReview()
+
+        vm.onSave()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("NH", repo.createCalls[0].course.state)
+        assertEquals(0, lookupCalls)
+        assertEquals(0, repo.updateCalls.size)
+    }
+
+    @Test
+    fun onSave_lookupFails_stillSavesTheCourse() = runTest(dispatcher) {
+        lookupAnswer = null
+        advanceToReview()
+        val received = mutableListOf<CreateCourseEvent>()
+        val job = launch { vm.events.collect { received.add(it) } }
+
+        vm.onSave()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(1, repo.createCalls.size)
+        assertEquals(0, repo.updateCalls.size)
+        assertEquals(listOf<CreateCourseEvent>(CreateCourseEvent.Saved), received)
         job.cancel()
     }
 
