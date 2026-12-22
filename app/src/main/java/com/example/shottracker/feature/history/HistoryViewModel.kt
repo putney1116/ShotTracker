@@ -41,7 +41,22 @@ data class HistoryUiState(
     val offSeasonEnabled: Boolean = false,
     val offSeasonDates: OffSeason = OffSeason.DEFAULT,
     val isLoading: Boolean = true
-)
+) {
+    /** True when there are rounds but the filters hide every one of them. */
+    val showNoMatchesMessage: Boolean
+        get() = rounds.isNotEmpty() && visibleRounds.isEmpty()
+}
+
+/**
+ * The date line of a round card. A round left out of the handicap is labelled here, on
+ * a line every card already has, so the label never changes a card's height or layout.
+ */
+fun roundCardDateLine(formattedDate: String, notCountedReason: NotCountedReason?): String =
+    when (notCountedReason) {
+        null -> formattedDate
+        NotCountedReason.OFF_SEASON -> "$formattedDate · Off-season"
+        NotCountedReason.MANUAL -> "$formattedDate · Not counted"
+    }
 
 @HiltViewModel
 class HistoryViewModel @Inject constructor(

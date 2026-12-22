@@ -2,6 +2,7 @@ package com.example.shottracker.data.remote
 
 import com.example.shottracker.data.remote.dto.OverpassResponse
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -119,5 +120,31 @@ class EndpointFailoverTest {
     fun `a normal response passes through unchanged`() {
         val response = OverpassResponse(elements = emptyList(), remark = null)
         assertSame(response, response.requireUsable())
+    }
+
+    @Test
+    fun `gives up at the overall deadline instead of waiting on every server`() = runTest {
+        val tried = mutableListOf<String>()
+        try {
+            withEndpointFailover(endpoints, overallTimeoutMs = 150_000) { url ->
+                tried += url
+                delay(60_000) // a server that hangs, then fails
+                throw IOException("timeout from $url")
+            }
+            fail("expected CourseServiceUnavailableException")
+        } catch (e: CourseServiceUnavailableException) {
+            // Two full attempts, and a third cut short at the deadline.
+            assertEquals(listOf("a", "b", "c"), tried)
+            assertEquals("timeout from b", e.cause?.message)
+        }
+    }
+
+    @Test
+    fun `a slow success inside the deadline is still returned`() = runTest {
+        val result = withEndpointFailover(endpoints, overallTimeoutMs = 150_000) { url ->
+            delay(100_000)
+            "ok-$url"
+        }
+        assertEquals("ok-a", result)
     }
 }

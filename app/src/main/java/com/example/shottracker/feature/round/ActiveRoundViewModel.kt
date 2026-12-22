@@ -90,10 +90,7 @@ class ActiveRoundViewModel @Inject constructor(
                 val holeScores = roundRepository.getHoleScoresForRoundSync(roundId)
                 _uiState.value = _uiState.value.copy(
                     round = round,
-                    currentHoleNumber = resumeHoleNumber(
-                        scoredHoles = holeScores.filter { it.score != null }.map { it.holeNumber }.toSet(),
-                        holeCount = holeScores.maxOfOrNull { it.holeNumber } ?: 18
-                    ),
+                    currentHoleNumber = resumeHoleNumber(holeScores),
                     isLoading = false
                 )
                 // Re-assert DND if the user opted in (covers resume / app relaunch mid-round).
@@ -244,6 +241,9 @@ class ActiveRoundViewModel @Inject constructor(
     }
 
     fun refreshCurrentHole() {
+        // While the round is still loading the hole to show has not been chosen yet;
+        // loadRound() loads it. Refreshing now could load hole 1's data over it.
+        if (_uiState.value.isLoading) return
         viewModelScope.launch {
             loadOrCreateCurrentHole()
         }

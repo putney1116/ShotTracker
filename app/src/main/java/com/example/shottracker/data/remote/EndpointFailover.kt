@@ -3,6 +3,7 @@ package com.example.shottracker.data.remote
 import com.example.shottracker.data.remote.dto.OverpassResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 
 /**
@@ -25,6 +26,10 @@ class CourseServiceUnavailableException(cause: Throwable?) : IOException(
  *
  * Cancellation is never swallowed: it propagates immediately.
  *
+ * The whole search also has a deadline ([overallTimeoutMs]). Without one, servers
+ * that hang rather than fail (a weak signal on the course) would each run to their
+ * own network timeout, on every pass, and the search would spin for many minutes.
+ *
  * @throws CourseServiceUnavailableException when nothing succeeded; its cause is the
  *   last failure seen.
  */
@@ -33,6 +38,7 @@ internal suspend fun <T> withEndpointFailover(
     rounds: Int = 2,
     pauseBetweenEndpointsMs: Long = 500,
     pauseBetweenRoundsMs: Long = 3_000,
+    overallTimeoutMs: Long = 150_000,
     onFailure: (url: String, error: Exception) -> Unit = { _, _ -> },
     attempt: suspend (url: String) -> T,
 ): T {
@@ -40,22 +46,30 @@ internal suspend fun <T> withEndpointFailover(
     require(rounds >= 1) { "rounds must be at least 1" }
 
     var lastError: Exception? = null
-    for (round in 0 until rounds) {
-        if (round > 0) delay(pauseBetweenRoundsMs)
-        for ((index, url) in endpoints.withIndex()) {
-            if (index > 0) delay(pauseBetweenEndpointsMs)
-            try {
-                return attempt(url)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                lastError = e
-                onFailure(url, e)
+    // null means nothing succeeded: every attempt failed, or the deadline passed.
+    val success = withTimeoutOrNull(overallTimeoutMs) {
+        for (round in 0 until rounds) {
+            if (round > 0) delay(pauseBetweenRoundsMs)
+            for ((index, url) in endpoints.withIndex()) {
+                if (index > 0) delay(pauseBetweenEndpointsMs)
+                try {
+                    return@withTimeoutOrNull Success(attempt(url))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    lastError = e
+                    onFailure(url, e)
+                }
             }
         }
+        null
     }
+    if (success != null) return success.value
     throw CourseServiceUnavailableException(lastError)
 }
+
+/** Wraps a result so a successful null is not mistaken for "nothing succeeded". */
+private class Success<T>(val value: T)
 
 /**
  * Overpass answers HTTP 200 with a `remark` (and little or no data) when a query

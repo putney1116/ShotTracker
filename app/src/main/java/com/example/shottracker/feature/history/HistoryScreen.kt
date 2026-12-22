@@ -148,7 +148,7 @@ fun HistoryScreen(
                     lastWindowIndex < rounds.lastIndex
                 val splitAt = if (showWindowDivider) lastWindowIndex + 1 else rounds.size
 
-                if (rounds.isEmpty()) {
+                if (uiState.showNoMatchesMessage) {
                     item {
                         Text(
                             text = "No rounds match these filters",
@@ -346,7 +346,7 @@ private fun RoundHistoryCard(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = round.startDateTime.format(dateFormatter),
+                    text = roundCardDateLine(round.startDateTime.format(dateFormatter), notCountedReason),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -373,17 +373,6 @@ private fun RoundHistoryCard(
                         style = MaterialTheme.typography.labelMedium,
                         color = if (isHandicapCounted) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                notCountedReason?.let { reason ->
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = when (reason) {
-                            NotCountedReason.OFF_SEASON -> "Off-season"
-                            NotCountedReason.MANUAL -> "Not counted"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 round.pcc?.takeIf { it != 0 }?.let { pcc ->
