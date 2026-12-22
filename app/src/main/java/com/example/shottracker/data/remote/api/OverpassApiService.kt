@@ -21,11 +21,19 @@ interface OverpassApiService {
         const val BASE_URL = "https://overpass-api.de/api/"
 
         /**
-         * Interpreter endpoints tried in order. The main server 504s under load on the first
-         * cold request, so we fall back to mirrors that are usually less busy.
+         * Interpreter endpoints tried in order (see `withEndpointFailover`).
+         *
+         * Ordered by observed reliability (Dec 2026): the OSM France instance answered
+         * the full search query in 1-4s every time; the main server is "at capacity"
+         * (502) roughly half the time and takes ~40s when it does answer; the VK Maps
+         * instance is intermittent. The last two were returning an HTML database-error
+         * page with HTTP 200 at the time of writing and are kept only as last resorts
+         * in case they recover.
          */
         val ENDPOINTS = listOf(
+            "https://overpass.openstreetmap.fr/api/interpreter",
             "https://overpass-api.de/api/interpreter",
+            "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
             "https://overpass.kumi.systems/api/interpreter",
             "https://overpass.private.coffee/api/interpreter"
         )

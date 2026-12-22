@@ -4,7 +4,9 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class OverpassResponse(
-    val elements: List<OverpassElement> = emptyList()
+    val elements: List<OverpassElement> = emptyList(),
+    /** Set by Overpass when the query failed server-side (timeout, out of memory). */
+    val remark: String? = null
 )
 
 @Serializable

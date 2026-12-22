@@ -5,7 +5,6 @@ import com.example.shottracker.data.remote.api.OverpassApiService
 import com.example.shottracker.data.remote.dto.OverpassElement
 import com.example.shottracker.data.remote.dto.OverpassLatLon
 import com.example.shottracker.data.remote.dto.OverpassResponse
-import kotlinx.coroutines.delay
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.sqrt
@@ -172,25 +171,17 @@ class OverpassRemoteDataSource @Inject constructor(
     }
 
     /**
-     * Runs an Overpass query, rotating across mirror endpoints on failure. The main server
-     * frequently returns a 504 on a cold first request when its dispatcher is busy; retrying
-     * against a less-loaded mirror (with a short backoff) recovers transparently instead of
-     * surfacing the error to the user.
+     * Runs an Overpass query with failover across the public servers. Individual servers
+     * are regularly busy or broken, so this makes two passes over the whole list before
+     * giving up (see [withEndpointFailover]).
      */
-    private suspend fun queryWithRetry(data: String): OverpassResponse {
-        val endpoints = OverpassApiService.ENDPOINTS
-        var lastError: Exception? = null
-        for ((index, url) in endpoints.withIndex()) {
-            try {
-                return apiService.queryUrl(url, data)
-            } catch (e: Exception) {
-                lastError = e
-                Log.w("Overpass", "Endpoint ${index + 1}/${endpoints.size} ($url) failed: ${e.message}")
-                if (index < endpoints.size - 1) delay(RETRY_BACKOFF_MS)
-            }
+    private suspend fun queryWithRetry(data: String): OverpassResponse =
+        withEndpointFailover(
+            endpoints = OverpassApiService.ENDPOINTS,
+            onFailure = { url, e -> Log.w("Overpass", "Endpoint $url failed: ${e.message}") }
+        ) { url ->
+            apiService.queryUrl(url, data).requireUsable()
         }
-        throw lastError ?: IllegalStateException("Overpass query failed on all endpoints")
-    }
 
     private fun buildSearchQuery(lat: Double, lng: Double): String {
         return """
@@ -322,7 +313,4 @@ class OverpassRemoteDataSource @Inject constructor(
         val teeLng: Double
     )
 
-    private companion object {
-        const val RETRY_BACKOFF_MS = 800L
-    }
 }
