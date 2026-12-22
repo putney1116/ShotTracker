@@ -20,6 +20,7 @@ import com.example.shottracker.domain.model.Shot
 import com.example.shottracker.domain.repository.ClubRepository
 import com.example.shottracker.domain.repository.CourseRepository
 import com.example.shottracker.domain.repository.RoundRepository
+import com.example.shottracker.domain.round.resumeHoleNumber
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -84,8 +85,15 @@ class ActiveRoundViewModel @Inject constructor(
         viewModelScope.launch {
             val round = roundRepository.getRoundById(roundId)
             if (round != null) {
+                // Open on the next hole to play rather than always on hole 1. Set together
+                // with isLoading so the screen never shows hole 1 first.
+                val holeScores = roundRepository.getHoleScoresForRoundSync(roundId)
                 _uiState.value = _uiState.value.copy(
                     round = round,
+                    currentHoleNumber = resumeHoleNumber(
+                        scoredHoles = holeScores.filter { it.score != null }.map { it.holeNumber }.toSet(),
+                        holeCount = holeScores.maxOfOrNull { it.holeNumber } ?: 18
+                    ),
                     isLoading = false
                 )
                 // Re-assert DND if the user opted in (covers resume / app relaunch mid-round).
