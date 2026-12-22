@@ -114,4 +114,30 @@ class OffSeasonTest {
         )
         assertNull(round.notCountedReason(winter, zone))
     }
+
+    // --- handicapOverrideFor: what the per-round switch stores ---
+
+    @Test
+    fun `switching an in-season round off stores an explicit no`() {
+        assertEquals(false, roundOn(LocalDate.of(2026, 7, 4)).handicapOverrideFor(false, winter, zone))
+    }
+
+    @Test
+    fun `switching an off-season round on stores an explicit yes`() {
+        assertEquals(true, roundOn(LocalDate.of(2027, 1, 10)).handicapOverrideFor(true, winter, zone))
+    }
+
+    @Test
+    fun `switching back to what the dates give clears the override`() {
+        val summerSwitchedOff = roundOn(LocalDate.of(2026, 7, 4), countsForHandicap = false)
+        assertNull(summerSwitchedOff.handicapOverrideFor(true, winter, zone))
+
+        val winterSwitchedOn = roundOn(LocalDate.of(2027, 1, 10), countsForHandicap = true)
+        assertNull(winterSwitchedOn.handicapOverrideFor(false, winter, zone))
+    }
+
+    @Test
+    fun `with no off-season set switching a round off still stores a no`() {
+        assertEquals(false, roundOn(LocalDate.of(2027, 1, 10)).handicapOverrideFor(false, null, zone))
+    }
 }

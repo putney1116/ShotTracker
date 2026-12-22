@@ -15,6 +15,10 @@ class HandicapEvaluator @Inject constructor(
     private val courseRepository: CourseRepository,
     private val prefs: AppPreferences,
 ) {
+    /** The off-season in force, or null when the setting is off. */
+    val offSeason: OffSeason?
+        get() = prefs.offSeason
+
     /** @param rounds All known rounds, most-recent-first. */
     suspend fun evaluate(rounds: List<Round>): HandicapEvaluation {
         val teeRatings = rounds.mapNotNull { it.teeId }.distinct().mapNotNull { teeId ->

@@ -59,3 +59,13 @@ fun Round.notCountedReason(offSeason: OffSeason?, zone: ZoneId): NotCountedReaso
     val playedOn = startTime.atZone(zone).toLocalDate()
     return if (offSeason != null && offSeason.contains(playedOn)) NotCountedReason.OFF_SEASON else null
 }
+
+/**
+ * The value to store in [Round.countsForHandicap] when the player sets the per-round
+ * switch to [counts]: null when that is what the off-season dates alone would give
+ * (so the round goes back to following the setting), otherwise [counts] itself.
+ */
+fun Round.handicapOverrideFor(counts: Boolean, offSeason: OffSeason?, zone: ZoneId): Boolean? {
+    val countsByDatesAlone = copy(countsForHandicap = null).notCountedReason(offSeason, zone) == null
+    return if (counts == countsByDatesAlone) null else counts
+}
