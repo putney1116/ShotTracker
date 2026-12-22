@@ -2,10 +2,9 @@ package com.example.shottracker.feature.round
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.shottracker.domain.handicap.HandicapCalculator
+import com.example.shottracker.domain.handicap.HandicapEvaluator
 import com.example.shottracker.domain.model.Course
 import com.example.shottracker.domain.model.HoleInfo
-import com.example.shottracker.domain.model.Round
 import com.example.shottracker.domain.model.Tee
 import com.example.shottracker.domain.repository.CourseRepository
 import com.example.shottracker.domain.repository.RoundRepository
@@ -38,7 +37,8 @@ class NewRoundSetupViewModel @Inject constructor(
     private val courseRepository: CourseRepository,
     private val roundRepository: RoundRepository,
     private val prefs: AppPreferences,
-    private val dndController: DndController
+    private val dndController: DndController,
+    private val handicapEvaluator: HandicapEvaluator
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -186,19 +186,6 @@ class NewRoundSetupViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(error = null)
     }
 
-    private suspend fun computeCurrentHandicapIndex(): Double? {
-        val rounds: List<Round> = roundRepository.getAllRounds().first()
-        val differentials = mutableMapOf<Long, Double>()
-        for (round in rounds) {
-            val score = round.totalScore ?: continue
-            val teeId = round.teeId ?: continue
-            val tee = courseRepository.getTeeById(teeId) ?: continue
-            val rating = tee.rating ?: continue
-            val slope = tee.slope ?: continue
-            val pcc = round.pcc ?: 0
-            val adjusted = score - (round.totalAdjustment ?: 0)
-            differentials[round.id] = (adjusted - rating - pcc) * 113.0 / slope
-        }
-        return HandicapCalculator.computeIndex(rounds, differentials)?.index
-    }
+    private suspend fun computeCurrentHandicapIndex(): Double? =
+        handicapEvaluator.evaluate(roundRepository.getAllRounds().first()).result?.index
 }

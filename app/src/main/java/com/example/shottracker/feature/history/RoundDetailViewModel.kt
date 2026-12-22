@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.shottracker.domain.handicap.HandicapCalculator
+import com.example.shottracker.domain.handicap.HandicapEvaluator
 import com.example.shottracker.domain.model.HoleScore
 import com.example.shottracker.domain.model.Round
 import com.example.shottracker.domain.model.Tee
@@ -39,7 +40,8 @@ data class RoundDetailUiState(
 class RoundDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val roundRepository: RoundRepository,
-    private val courseRepository: CourseRepository
+    private val courseRepository: CourseRepository,
+    private val handicapEvaluator: HandicapEvaluator
 ) : ViewModel() {
 
     private val roundId: Long = savedStateHandle.get<Long>("roundId") ?: 0L
@@ -82,20 +84,8 @@ class RoundDetailViewModel @Inject constructor(
     }
 
     private suspend fun computeIsCounted(): Boolean {
-        val allRounds = roundRepository.getAllRounds().first()
-        val differentials = mutableMapOf<Long, Double>()
-        for (r in allRounds) {
-            val score = r.totalScore ?: continue
-            val teeIdInner = r.teeId ?: continue
-            val teeInner = courseRepository.getTeeById(teeIdInner) ?: continue
-            val rating = teeInner.rating ?: continue
-            val slope = teeInner.slope ?: continue
-            val pcc = r.pcc ?: 0
-            val adjusted = score - (r.totalAdjustment ?: 0)
-            differentials[r.id] = (adjusted - rating - pcc) * 113.0 / slope
-        }
-        val result = HandicapCalculator.computeIndex(allRounds, differentials) ?: return false
-        return roundId in result.countedRoundIds
+        val evaluation = handicapEvaluator.evaluate(roundRepository.getAllRounds().first())
+        return roundId in (evaluation.result?.countedRoundIds ?: emptySet())
     }
 
     val totalScore: Int
@@ -139,9 +129,13 @@ class RoundDetailViewModel @Inject constructor(
             val slope = tee.slope ?: return null
             val score = totalScore
             if (score == 0) return null
-            val pcc = _uiState.value.round?.pcc ?: 0
-            val adjusted = score - totalAdjustment
-            return (adjusted - rating - pcc) * 113.0 / slope
+            return HandicapCalculator.differential(
+                totalScore = score,
+                totalAdjustment = totalAdjustment,
+                rating = rating,
+                slope = slope,
+                pcc = _uiState.value.round?.pcc ?: 0
+            )
         }
 
     // Edit mode

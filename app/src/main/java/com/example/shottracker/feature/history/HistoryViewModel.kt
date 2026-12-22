@@ -2,7 +2,8 @@ package com.example.shottracker.feature.history
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.shottracker.domain.handicap.HandicapCalculator
+import com.example.shottracker.domain.handicap.HandicapEvaluator
+import com.example.shottracker.domain.handicap.NotCountedReason
 import com.example.shottracker.domain.model.Round
 import com.example.shottracker.domain.repository.CourseRepository
 import com.example.shottracker.domain.repository.RoundRepository
@@ -19,6 +20,10 @@ data class HistoryUiState(
     val handicapIndex: Double? = null,
     val handicapEligibleRoundCount: Int = 0,
     val handicapCountedRoundIds: Set<Long> = emptySet(),
+    /** The most recent (up to 20) counting rounds: the input to the index formula. */
+    val handicapWindowRoundIds: Set<Long> = emptySet(),
+    /** Rounds left out of the handicap (off-season or switched off), with why. */
+    val notCounted: Map<Long, NotCountedReason> = emptyMap(),
     val handicapFormulaDescription: String? = null,
     val isLoading: Boolean = true
 )
@@ -26,7 +31,8 @@ data class HistoryUiState(
 @HiltViewModel
 class HistoryViewModel @Inject constructor(
     private val roundRepository: RoundRepository,
-    private val courseRepository: CourseRepository
+    private val courseRepository: CourseRepository,
+    private val handicapEvaluator: HandicapEvaluator
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HistoryUiState())
@@ -39,35 +45,21 @@ class HistoryViewModel @Inject constructor(
     private fun loadRounds() {
         viewModelScope.launch {
             roundRepository.getAllRounds().collect { rounds ->
-                val differentials = computeDifferentials(rounds)
-                val result = HandicapCalculator.computeIndex(rounds, differentials)
+                val evaluation = handicapEvaluator.evaluate(rounds)
+                val result = evaluation.result
                 _uiState.value = _uiState.value.copy(
                     rounds = rounds,
-                    differentialsById = differentials,
+                    differentialsById = evaluation.differentialsById,
                     handicapIndex = result?.index,
-                    handicapEligibleRoundCount = result?.eligibleRoundCount
-                        ?: differentials.size,
+                    handicapEligibleRoundCount = evaluation.eligibleRoundCount,
                     handicapCountedRoundIds = result?.countedRoundIds ?: emptySet(),
+                    handicapWindowRoundIds = evaluation.windowRoundIds,
+                    notCounted = evaluation.notCounted,
                     handicapFormulaDescription = result?.formulaDescription,
                     isLoading = false
                 )
             }
         }
-    }
-
-    private suspend fun computeDifferentials(rounds: List<Round>): Map<Long, Double> {
-        val out = mutableMapOf<Long, Double>()
-        for (round in rounds) {
-            val score = round.totalScore ?: continue
-            val teeId = round.teeId ?: continue
-            val tee = courseRepository.getTeeById(teeId) ?: continue
-            val rating = tee.rating ?: continue
-            val slope = tee.slope ?: continue
-            val pcc = round.pcc ?: 0
-            val adjusted = score - (round.totalAdjustment ?: 0)
-            out[round.id] = (adjusted - rating - pcc) * 113.0 / slope
-        }
-        return out
     }
 
     fun deleteRound(roundId: Long) {

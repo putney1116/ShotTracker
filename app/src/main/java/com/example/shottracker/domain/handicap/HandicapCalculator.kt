@@ -1,6 +1,7 @@
 package com.example.shottracker.domain.handicap
 
 import com.example.shottracker.domain.model.Round
+import java.time.ZoneId
 
 /**
  * Result of computing the player's WHS handicap index from a list of completed rounds.
@@ -17,7 +18,77 @@ data class HandicapIndexResult(
     val formulaDescription: String,
 )
 
+/** Course rating and slope of a tee, the two numbers a score differential needs. */
+data class TeeRating(val rating: Double, val slope: Int)
+
+/**
+ * Everything the app shows about the handicap, computed in one place.
+ *
+ * @property differentialsById Score differential for every round that has a total score
+ *   and a rated tee, whether or not it counts toward the handicap.
+ * @property notCounted Rounds left out of the handicap (off-season or switched off), with why.
+ * @property windowRoundIds The most recent (up to 20) counting rounds that have a
+ *   differential: the input to the index formula.
+ * @property eligibleRoundCount Size of that window.
+ * @property result The handicap index, or null with fewer than 3 rounds in the window.
+ */
+data class HandicapEvaluation(
+    val differentialsById: Map<Long, Double>,
+    val notCounted: Map<Long, NotCountedReason>,
+    val windowRoundIds: Set<Long>,
+    val eligibleRoundCount: Int,
+    val result: HandicapIndexResult?,
+)
+
 object HandicapCalculator {
+
+    /**
+     * WHS score differential: (adjusted gross score − course rating − PCC) × 113 / slope,
+     * where the adjusted gross score is [totalScore] − [totalAdjustment].
+     */
+    fun differential(totalScore: Int, totalAdjustment: Int, rating: Double, slope: Int, pcc: Int): Double =
+        (totalScore - totalAdjustment - rating - pcc) * 113.0 / slope
+
+    /**
+     * Computes differentials, decides which rounds count, and derives the handicap index.
+     *
+     * Rounds that do not count (see [notCountedReason]) are removed before the
+     * most-recent-20 window is taken, so they never use up a slot.
+     *
+     * @param rounds All known rounds, most-recent-first.
+     * @param teeRatings Rating and slope by tee id; tees missing either are absent.
+     * @param offSeason The off-season in force, or null when the setting is off.
+     */
+    fun evaluate(
+        rounds: List<Round>,
+        teeRatings: Map<Long, TeeRating>,
+        offSeason: OffSeason?,
+        zone: ZoneId,
+    ): HandicapEvaluation {
+        val differentials = LinkedHashMap<Long, Double>()
+        val notCounted = LinkedHashMap<Long, NotCountedReason>()
+        for (round in rounds) {
+            round.notCountedReason(offSeason, zone)?.let { notCounted[round.id] = it }
+            val score = round.totalScore ?: continue
+            val tee = round.teeId?.let { teeRatings[it] } ?: continue
+            differentials[round.id] = differential(
+                totalScore = score,
+                totalAdjustment = round.totalAdjustment ?: 0,
+                rating = tee.rating,
+                slope = tee.slope,
+                pcc = round.pcc ?: 0,
+            )
+        }
+        val counting = differentials - notCounted.keys
+        val window = rounds.filter { it.id in counting }.take(WINDOW_SIZE).map { it.id }.toSet()
+        return HandicapEvaluation(
+            differentialsById = differentials,
+            notCounted = notCounted,
+            windowRoundIds = window,
+            eligibleRoundCount = window.size,
+            result = computeIndex(rounds, counting),
+        )
+    }
 
     /**
      * Computes the WHS handicap index from the supplied rounds plus differentials.
@@ -36,7 +107,7 @@ object HandicapCalculator {
                 val diff = differentials[round.id] ?: return@mapNotNull null
                 round.id to diff
             }
-            .take(20)
+            .take(WINDOW_SIZE)
 
         if (recent.size < 3) return null
 
@@ -83,6 +154,8 @@ object HandicapCalculator {
 
     /** par + 2 + strokes received. */
     fun netDoubleBogey(par: Int, strokesReceived: Int): Int = par + 2 + strokesReceived
+
+    private const val WINDOW_SIZE = 20
 
     private fun buildFormulaDescription(count: Int, total: Int, adjustment: Double): String {
         val base = if (count == 1) "Lowest of $total" else "Avg of lowest $count of $total"
