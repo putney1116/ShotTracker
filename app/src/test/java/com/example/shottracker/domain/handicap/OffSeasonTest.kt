@@ -75,6 +75,35 @@ class OffSeasonTest {
         assertEquals(winter, OffSeason.DEFAULT)
     }
 
+    // --- outside: the off-season is whatever the active season leaves ---
+
+    @Test
+    fun `outside an Apr 1 to Nov 14 active season is Nov 15 to Mar 31`() {
+        assertEquals(winter, OffSeason.outside(MonthDay.of(4, 1), MonthDay.of(11, 14)))
+    }
+
+    @Test
+    fun `outside a Mar 1 to Dec 31 active season is Jan 1 to Feb 29`() {
+        assertEquals(
+            OffSeason(MonthDay.of(1, 1), MonthDay.of(2, 29)),
+            OffSeason.outside(MonthDay.of(3, 1), MonthDay.of(12, 31))
+        )
+    }
+
+    @Test
+    fun `a season ending on Feb 29 is labelled end of Feb`() {
+        assertEquals("Jan 1 – end of Feb", OffSeason(MonthDay.of(1, 1), MonthDay.of(2, 29)).label)
+    }
+
+    @Test
+    fun `a season ending on Feb 29 covers Feb 28 and Feb 29 but not Mar 1`() {
+        val untilEndOfFeb = OffSeason(MonthDay.of(11, 15), MonthDay.of(2, 29))
+        assertTrue(untilEndOfFeb.contains(LocalDate.of(2027, 2, 28)))
+        assertTrue(untilEndOfFeb.contains(LocalDate.of(2028, 2, 29)))
+        assertFalse(untilEndOfFeb.contains(LocalDate.of(2027, 3, 1)))
+        assertFalse(untilEndOfFeb.contains(LocalDate.of(2028, 3, 1)))
+    }
+
     // --- notCountedReason ---
 
     @Test
